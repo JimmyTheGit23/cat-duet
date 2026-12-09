@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>摸摸猫咪头 · 跟猫合唱</title>
+<script>
+// Phones go straight to the game; wide screens get a phone-sized frame.
+if (window.innerWidth < 640 || ('ontouchstart' in window && window.innerWidth < 1024)) location.replace('play.html' + location.search);
+</script>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;gap:48px;background:#2b2230;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#f5ebe0}
+.phone{width:390px;height:844px;border-radius:44px;border:12px solid #111;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.5);background:#000}
+.phone iframe{width:390px;height:844px;border:0;display:block}
+.side{max-width:320px;line-height:1.7}
+.side h1{font-size:30px;margin:0 0 8px}
+.side a{color:#ffb86c}
+.side button{margin:6px 8px 0 0;padding:8px 16px;border-radius:18px;border:0;background:#633e32;color:#fff;font-size:15px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="phone"><iframe id="game" src="play.html" allow="autoplay"></iframe></div>
+<div class="side">
+<h1>摸摸猫咪头</h1>
+<p>猫先唱一句，你在同样的拍点摸同样的部位。8 只猫、8 首曲子。</p>
+<p>画面按抖音互动内容的安全区和界面排布复刻，用手机打开本页体验最准确。</p>
+<p><button onclick="document.getElementById('game').src='play.html?scene=feed'">从 Feed 开始</button><button onclick="document.getElementById('game').src='play.html?scene=detail'">直接进详情页</button></p>
+</div>
+</body>
+</html>

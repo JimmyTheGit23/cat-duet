@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>摸摸猫咪头 · 跟猫合唱</title>
+<style>
+html,body{margin:0;height:100%;background:#fdf0dc;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{display:block;width:100%;height:100%}
+#host{position:fixed;inset:0;pointer-events:none;z-index:5;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#fff}
+#host .s{text-shadow:0 1px 3px rgba(0,0,0,.6);filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+#host .hit{pointer-events:auto}
+#host svg{display:block}
+</style>
+<script src="douyin-interact-bridge-sdk.js"></script>
+<script>
+// Browser replica of the Douyin host for this game: the Douyin safe areas (taken from the official
+// container simulator, 390pt-wide reference), the host chrome that sits over the content (top tabs,
+// right icon column, main action button, detail close), Feed <-> detail switching, and a local save.
+(function () {
+  var orig = window.dy, wrap = {}, seen = {};
+  for (var o = orig; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) {
+    Object.getOwnPropertyNames(o).forEach(function (k) {
+      if (seen[k] || k === 'constructor') return; seen[k] = 1;
+      var v = orig[k];
+      wrap[k] = typeof v === 'function' ? function () { return orig[k].apply(orig, arguments); } : v;
+    });
+  }
+  var scene = new URLSearchParams(location.search).get('scene') === 'detail' ? 'detail' : 'feed';
+  var lc = [], sa = [], last = { type: 'init', visible: true };
+  function S() { return window.innerWidth / 390; }
+  function rect(l, t, r, b) { return { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t }; }
+  function area() {
+    var w = window.innerWidth, h = window.innerHeight, s = S();
+    if (scene === 'feed') return { safeArea: rect(12 * s, 116 * s, w - 12 * s, h - 141 * s), avoidAreas: [rect(w - 61 * s, h - 405 * s, w, h - 103 * s)] };
+    return { safeArea: rect(30 * s, 108 * s, w - 44 * s, h - 20 * s), avoidAreas: [] };
+  }
+  wrap.getSafeArea = area;
+  wrap.onSafeAreaChange = function (fn) { sa.push(fn); };
+  wrap.watchSafeArea = function (fn) { sa.push(fn); fn(area()); return { unsubscribe: function () { sa.splice(sa.indexOf(fn), 1); } }; };
+  wrap.onLifecycleChange = function (fn) {
+    lc.push(fn);
+    return orig.onLifecycleChange(function (st) { last = st; fn(Object.assign({}, st, { scene: scene })); });
+  };
+  function switchTo(next) {
+    if (next === scene) return;
+    scene = next;
+    var a = area();
+    sa.forEach(function (f) { f(a); });
+    lc.forEach(function (f) { f(Object.assign({}, last, { type: 'scene', visible: true, scene: scene })); });
+    drawHost();
+  }
+  wrap.enterDetail = function () { switchTo('detail'); };
+  window.__host = { switchTo: switchTo, get scene() { return scene; } };
+  var KEY = 'cat-duet-save';
+  wrap.loadArchive = function () { var v = localStorage.getItem(KEY); return Promise.resolve({ ok: true, exist: v !== null, archive: v }); };
+  wrap.saveArchive = function (t) { localStorage.setItem(KEY, t); return Promise.resolve({ ok: true }); };
+  window.dy = wrap;
+
+  var ICON = {
+    heart: '<path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" fill="#fff"/>',
+    comment: '<path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17h-8l-5 4v-4H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5z" fill="#fff"/><circle cx="8" cy="11" r="1.3" fill="#999"/><circle cx="12" cy="11" r="1.3" fill="#999"/><circle cx="16" cy="11" r="1.3" fill="#999"/>',
+    star: '<path d="M12 2.8l2.8 6 6.5.7-4.9 4.4 1.4 6.4L12 17l-5.8 3.3 1.4-6.4L2.7 9.5l6.5-.7z" fill="#fff"/>',
+    share: '<path d="M13.5 4l8 7.5-8 7.5v-4.5C8 14.5 4.5 16.5 2.5 20c.5-6 3.5-10.5 11-11.5z" fill="#fff"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
+    sound: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff"/><path d="M16 9c1.3 1.6 1.3 4.4 0 6M18.5 6.5c2.8 3 2.8 8 0 11" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5" stroke="#fff" stroke-width="2.2" fill="none"/><path d="M15.5 15.5L20 20" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'
+  };
+  function svg(k, size) { return '<svg class="s" width="' + size + '" height="' + size + '" viewBox="0 0 24 24">' + ICON[k] + '</svg>'; }
+  function at(l, t, w, h, html, cls, extra) {
+    return '<div class="' + (cls || '') + '" style="position:absolute;left:' + l + 'px;top:' + t + 'px;' + (w ? 'width:' + w + 'px;' : '') + (h ? 'height:' + h + 'px;' : '') + (extra || '') + '">' + html + '</div>';
+  }
+  function drawHost() {
+    var host = document.getElementById('host');
+    if (!host) return;
+    var w = window.innerWidth, h = window.innerHeight, s = S(), out = '';
+    if (scene === 'feed') {
+      var tabs = ['同城', '关注', '商城', '推荐'];
+      out += at(0, 52 * s, w, 34 * s, '<div class="s" style="display:flex;justify-content:center;gap:' + 20 * s + 'px;font-size:' + 16 * s + 'px">' +
+        tabs.map(function (t) { return t === '推荐' ? '<span style="font-weight:700;border-bottom:' + 2 * s + 'px solid #fff;padding-bottom:' + 3 * s + 'px">' + t + '</span>' : '<span style="opacity:.75">' + t + '</span>'; }).join('') + '</div>');
+      out += at(w - 40 * s, 56 * s, 26 * s, 26 * s, svg('search', 26 * s));
+      var cx = w - 30 * s, top = h - 395 * s, step = 56 * s;
+      out += at(cx - 24 * s, top, 48 * s, 48 * s, '<div style="width:100%;height:100%;border-radius:50%;border:2px solid #fff;background:#ffb86c;color:#523428;font-weight:700;font-size:' + 18 * s + 'px;display:flex;align-items:center;justify-content:center;box-sizing:border-box">猫</div><div style="position:absolute;left:50%;bottom:-' + 8 * s + 'px;transform:translateX(-50%);width:' + 18 * s + 'px;height:' + 18 * s + 'px;border-radius:50%;background:#fe2c55;font-size:' + 14 * s + 'px;line-height:' + 17 * s + 'px;text-align:center">+</div>', 'hit');
+      [['heart', '8.6w'], ['comment', '1024'], ['star', '3168'], ['share', '分享']].forEach(function (it, i) {
+        var y = top + 68 * s + i * step;
+        out += at(cx - 18 * s, y, 36 * s, 36 * s, svg(it[0], 36 * s), 'hit');
+        out += at(cx - 30 * s, y + 36 * s, 60 * s, 16 * s, '<div class="s" style="text-align:center;font-size:' + 12 * s + 'px">' + it[1] + '</div>');
+      });
+      out += at(cx - 20 * s, h - 66 * s, 40 * s, 40 * s, '<div style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle,#ffb86c 0 26%,#222 27% 100%);box-shadow:0 0 0 ' + 6 * s + 'px rgba(40,40,40,.85)"></div>', 'hit');
+      out += at(12 * s, h - 135 * s, 150 * s, 38 * s, '<div style="height:100%;border-radius:' + 6 * s + 'px;background:rgba(254,44,85,.95);display:flex;align-items:center;justify-content:center;font-size:' + 15 * s + 'px;font-weight:700">进入详情 ›</div>', 'hit', 'cursor:pointer" id="enter-detail" data-x="1');
+      out += at(12 * s, h - 88 * s, w - 90 * s, 24 * s, '<div class="s" style="font-size:' + 17 * s + 'px;font-weight:700">@摸摸猫咪头</div>');
+      out += at(12 * s, h - 60 * s, w - 90 * s, 44 * s, '<div class="s" style="font-size:' + 14 * s + 'px;line-height:1.45">跟猫合唱 · 一句挑战，点进详情玩完整版 #小游戏 #音游</div>');
+    } else {
+      out += at(w - 52 * s, 50 * s, 40 * s, 40 * s, '<div style="width:100%;height:100%;border-radius:50%;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center">' + svg('close', 24 * s) + '</div>', 'hit', 'cursor:pointer" id="close-detail" data-x="1');
+      out += at(w - 44 * s, h - 46 * s, 30 * s, 30 * s, '<div style="width:100%;height:100%;border-radius:50%;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center">' + svg('sound', 18 * s) + '</div>', 'hit');
+    }
+    host.innerHTML = out;
+    var e = document.getElementById('enter-detail'), c = document.getElementById('close-detail');
+    if (e) e.addEventListener('click', function () { switchTo('detail'); });
+    if (c) c.addEventListener('click', function () { switchTo('feed'); });
+  }
+  window.addEventListener('resize', function () { var a = area(); sa.forEach(function (f) { f(a); }); drawHost(); });
+  document.addEventListener('DOMContentLoaded', drawHost);
+})();
+</script>
+</head>
+<body>
+<div id="host"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
